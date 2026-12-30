@@ -25,7 +25,7 @@ export async function GET(req) {
     const { data, error, count } = await supabase
       .from("users")
       .select("id, username", { count: 'exact' })
-      .ilike("username", username);
+      .ilike("username", username.replace(/[\\%_]/g, "\\$&"));
 
     if (error) {
       console.error("Error checking username:", error);

@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 
@@ -11,6 +13,13 @@ export async function GET(req) {
 
       if (!username && !email && !id) {
           return NextResponse.json({ error: "Username, email, or id is required" }, { status: 400 });
+      }
+
+      const session = await getServerSession(authOptions);
+      const viewerId = session?.user?.id;
+      // Email lookup is only for the signed-in user's own account
+      if (email && email !== session?.user?.email) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
 
       // Build query based on provided parameters and whether we need basic or full profile
@@ -42,13 +51,17 @@ export async function GET(req) {
       }
 
       // If only basic profile was requested, return it immediately
+      const isOwner = Boolean(viewerId) && userData.id === viewerId;
+      if (!isOwner) delete userData.email;
+
       if (basicProfileOnly) {
           return NextResponse.json(userData);
       }
 
       // Otherwise, continue with the full profile data processing
       // Destructure userData object:
-      const { bookmarks = [], ...user } = userData;
+      const { bookmarks: allBookmarks = [], ...user } = userData;
+      const bookmarks = isOwner ? allBookmarks : allBookmarks.filter((b) => b.is_public);
 
       if (!bookmarks.length) {
           return NextResponse.json({ ...user, bookmarks: [] });
@@ -128,18 +141,20 @@ export async function GET(req) {
 
 export async function POST(req) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const formData = await req.formData();
-    const userId = formData.get("userId");
+    const userId = session.user.id;
     const name = formData.get("name");
     const bio = formData.get("bio");
     let username = formData.get("username");
     const imageFile = formData.get("imageFile");
 
-    if (!userId) {
-      return NextResponse.json(
-        { error: "User ID is required" },
-        { status: 400 }
-      );
+    const imageTypes = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+    if (imageFile && imageFile.size > 0 && (!imageTypes[imageFile.type] || imageFile.size > 5 * 1024 * 1024)) {
+      return NextResponse.json({ error: "Image must be JPG, PNG, WebP or GIF, up to 5 MB" }, { status: 400 });
     }
 
     // Ensure username doesn't have spaces
@@ -155,7 +170,7 @@ export async function POST(req) {
       const { data: existingUsers, error: checkError, count } = await supabase
         .from("users")
         .select("id", { count: 'exact' })
-        .ilike("username", username)
+        .ilike("username", username.replace(/[\\%_]/g, "\\$&"))
         .neq("id", userId); // Exclude current user
 
       if (checkError) {
@@ -190,7 +205,7 @@ export async function POST(req) {
         .single();
 
       // Upload new image
-      const fileExt = imageFile.name.split(".").pop();
+      const fileExt = imageTypes[imageFile.type];
       const fileName = `${
         userData?.email?.split("@")[0] || "user"
       }-${Date.now()}.${fileExt}`;

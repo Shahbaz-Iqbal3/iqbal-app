@@ -371,6 +371,12 @@ export async function GET() {
 }
 
 export async function POST(request) {
+    // Set IMAGE_API_SECRET to require it in the x-api-key header
+    const secret = process.env.IMAGE_API_SECRET;
+    if (secret && request.headers.get('x-api-key') !== secret) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const body = await request.json();
         const itemType = body.item_type || 'stanza';
@@ -389,7 +395,7 @@ export async function POST(request) {
     } catch (error) {
         console.error('Image generation error:', error.message, error.stack);
         return NextResponse.json(
-            { error: error.message, stack: error.stack },
+            { error: 'Image generation failed' },
             { status: 500 }
         );
     }

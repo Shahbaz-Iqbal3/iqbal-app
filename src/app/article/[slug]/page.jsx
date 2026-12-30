@@ -1,3 +1,4 @@
+import sanitizeHtml from "sanitize-html";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import "./style.css"
@@ -71,7 +72,14 @@ export default async function BlogPostPage({ params }) {
         <article className="bg-white dark:bg-secondary-dark rounded-lg shadow-xl p-4">
           <div className={`prose-content rtl:font-nastaliq rtl:leading-10 font-poppins mx-5`} dir={post.isRTL ? "rtl" : "ltr"}>
             {post.content ? (
-              <div dangerouslySetInnerHTML={{ __html: post.content }} />
+              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content || "", {
+                allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img", "mark", "label", "input"]),
+                allowedAttributes: {
+                  ...sanitizeHtml.defaults.allowedAttributes,
+                  "*": ["class", "style", "dir", "data-*"],
+                  input: ["type", "checked", "disabled"],
+                },
+              }) }} />
             ) : (
               "No content available."
             )}
