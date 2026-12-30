@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 
@@ -34,8 +36,12 @@ export async function POST(request) {
 	
 
 	try {
-		const body = await request.json();
-		const { content, poem_id, stanza_id, parent_id, user_id } = body;
+		const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const body = await request.json();
+		const { content, poem_id, stanza_id, parent_id } = body;
 
 		// Validate UUIDs
 		const isValidUUID = (id) =>
@@ -57,7 +63,7 @@ export async function POST(request) {
 				poem_id: poem_id || null,
 				stanza_id: stanza_id || null,
 				parent_id: parent_id || null,
-				user_id: user_id || null,
+				user_id: session.user.id,
 			})
 			.select("*, user:users(id, name, image),replies_count:comments!parent_id(count)");
 
@@ -76,7 +82,11 @@ export async function POST(request) {
 // API route fix
 export async function DELETE(request) {
 	try {
-	  const { searchParams } = new URL(request.url);
+	  const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const { searchParams } = new URL(request.url);
 	  const id = searchParams.get("id");
   
 	  // Validate ID exists
@@ -87,11 +97,16 @@ export async function DELETE(request) {
 		);
 	  }
   
-	  const { error } = await supabase.from("comments").delete().eq("id", id);
+	  let deletion = supabase.from("comments").delete().eq("id", id);
+	  if (session.user.role !== "admin") deletion = deletion.eq("user_id", session.user.id);
+	  const { data: deleted, error } = await deletion.select("id");
   
 	  
 	  if (error) throw error;
 	  
+	  if (!deleted.length) {
+		return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+	  }
 	  return NextResponse.json({ message: "Comment deleted" });
 	} catch (error) {
 		console.log("Error deleting comment:", error);

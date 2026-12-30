@@ -7,7 +7,7 @@ const nextConfig = {
 		remotePatterns: [
 			{
 				protocol: 'https',
-				hostname: 'ldqodmsyujkiftjmbich.supabase.co',
+				hostname: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://localhost').hostname,
 				pathname: '/**',
 			},
 			{

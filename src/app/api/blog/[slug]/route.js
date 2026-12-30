@@ -9,7 +9,7 @@ export async function GET(request, { params }) {
   const { slug } = await params;
   const { data, error } = await supabase
     .from('posts')
-    .select('*, author:author_id(*)')
+    .select('*, author:author_id(id, name, image, username)')
     .eq('slug', slug)
     .single();
 
